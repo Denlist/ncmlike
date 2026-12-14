@@ -26,8 +26,10 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
 
     private EditText edCookie;
+    private EditText edWindow;
     private CheckBox cbId;
     private TextView status;
+    private TextView descText;
     private TextView logView;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -65,15 +67,22 @@ public class MainActivity extends Activity {
         status.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView desc = new TextView(this);
-        desc.setTextSize(13);
-        desc.setTextColor(Color.parseColor("#666666"));
-        desc.setText("触发方式：3 秒内按两下「暂停/播放」\n"
-                + "· 当前歌曲没收藏 → 收藏到「我喜欢的音乐」\n"
-                + "· 当前歌曲已收藏 → 不做任何改动");
+        descText = new TextView(this);
+        descText.setTextSize(13);
+        descText.setTextColor(Color.parseColor("#666666"));
+        descText.setText(descString());
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
         dlp.topMargin = dp(6);
-        root.addView(desc, dlp);
+        root.addView(descText, dlp);
+
+        root.addView(label("触发窗口（秒，1–10，默认 3）：这秒数内按 2 次就触发"), margin(14));
+        edWindow = new EditText(this);
+        edWindow.setHint(String.valueOf(Core.DEFAULT_WINDOW_SEC));
+        edWindow.setInputType(InputType.TYPE_CLASS_NUMBER);
+        edWindow.setSingleLine(true);
+        edWindow.setTextSize(14);
+        edWindow.setText(String.valueOf(Core.windowSec(this)));
+        root.addView(edWindow, new LinearLayout.LayoutParams(-1, -2));
 
         root.addView(label("网易云 Cookie（浏览器登录 music.163.com 后复制 MUSIC_U=… 整段）"), margin(14));
         edCookie = new EditText(this);
@@ -167,15 +176,56 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ 交互
 
+    private String descString() {
+        return "触发方式：" + Core.windowSec(this) + " 秒内按两下「暂停/播放」\n"
+                + "· 当前歌曲没收藏 → 收藏到「我喜欢的音乐」\n"
+                + "· 当前歌曲已收藏 → 不做任何改动";
+    }
+
     private void save() {
         String ck = edCookie.getText() == null ? "" : edCookie.getText().toString().trim();
+
+        int sec = Core.DEFAULT_WINDOW_SEC;
+        String raw = edWindow.getText() == null ? "" : edWindow.getText().toString().trim();
+        if (raw.length() > 0) {
+            try {
+                sec = Integer.parseInt(raw);
+            } catch (NumberFormatException e) {
+                sec = -1;
+            }
+        } else {
+            sec = -1;
+        }
+        if (sec < Core.MIN_WINDOW_SEC || sec > Core.MAX_WINDOW_SEC) {
+            sec = Core.DEFAULT_WINDOW_SEC;
+            toast("窗口只能填 " + Core.MIN_WINDOW_SEC + "–" + Core.MAX_WINDOW_SEC + " 秒，已重置为 " + sec);
+        }
+        edWindow.setText(String.valueOf(sec));
+
         Core.prefs(this).edit()
                 .putString(Core.K_COOKIE, ck)
                 .putBoolean(Core.K_USE_ID, cbId.isChecked())
+                .putInt(Core.K_WINDOW_SEC, sec)
                 .apply();
-        Logs.add(ck.length() == 0 ? "配置已保存（Cookie 为空）" : "配置已保存");
+        descText.setText(descString());
+        Logs.add("配置已保存：" + sec + " 秒内按 2 次" + (ck.length() == 0 ? "（Cookie 为空）" : ""));
         toast("已保存");
         refreshStatus();
+        restartIfRunning();
+    }
+
+    /** 改了窗口后重启一次监听，让常驻通知上显示的秒数跟着变 */
+    private void restartIfRunning() {
+        if (!Core.prefs(this).getBoolean(Core.K_RUNNING, false)) return;
+        if (Core.cookie(this).length() == 0 || !Core.hasAccess(this)) return;
+        stopService(new Intent(this, WatcherService.class));
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                Core.prefs(MainActivity.this).edit().putBoolean(Core.K_RUNNING, true).apply();
+                startWatch();
+            }
+        }, 600L);
     }
 
     private void startWatch() {

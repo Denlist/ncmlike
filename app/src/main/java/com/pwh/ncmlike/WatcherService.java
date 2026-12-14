@@ -44,7 +44,7 @@ public class WatcherService extends Service {
     private MediaSessionManager.OnActiveSessionsChangedListener sessionsListener;
 
     private String idleText() {
-        return "待命中：" + (Core.WINDOW_MS / 1000) + " 秒内按 " + Core.CLICKS + " 次暂停/播放";
+        return "待命中：" + Core.windowSec(this) + " 秒内按 " + Core.CLICKS + " 次暂停/播放";
     }
 
     @Override
@@ -120,8 +120,9 @@ public class WatcherService extends Service {
         lastState = s;
 
         long now = System.currentTimeMillis();
+        long window = Core.windowMs(this);
         hits.addLast(Long.valueOf(now));
-        while (!hits.isEmpty() && now - hits.peekFirst().longValue() > Core.WINDOW_MS) {
+        while (!hits.isEmpty() && now - hits.peekFirst().longValue() > window) {
             hits.pollFirst();
         }
 
@@ -131,7 +132,7 @@ public class WatcherService extends Service {
         if (now - lastFireAt < Core.COOLDOWN_MS) return;   // 冷却，防重复触发
         lastFireAt = now;
 
-        Logs.add("检测到 " + (Core.WINDOW_MS / 1000) + " 秒内按 " + Core.CLICKS + " 次，检查收藏状态…");
+        Logs.add("检测到 " + Core.windowSec(this) + " 秒内按 " + Core.CLICKS + " 次，检查收藏状态…");
         Core.likeCurrent(this, "连按" + Core.CLICKS + "次");
         updateNotif("已触发，正在检查收藏状态…");
         handler.postDelayed(new Runnable() {

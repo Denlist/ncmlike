@@ -15,7 +15,7 @@ import java.util.Set;
 /**
  * 公共配置 + 收藏动作。
  *
- * 触发规则（已按需求固定）：3 秒内按 2 次「暂停/播放」
+ * 触发规则：可调窗口（默认 3 秒）内按 2 次「暂停/播放」
  *   · 当前歌曲未收藏  -> 收藏到「我喜欢的音乐」
  *   · 当前歌曲已收藏  -> 不做任何改动
  */
@@ -26,10 +26,14 @@ public class Core {
     public static final String K_RUNNING = "running";
     public static final String K_USE_ID = "use_media_id";
     public static final String K_LIKED = "liked_ids";
+    public static final String K_WINDOW_SEC = "window_sec";
 
-    /** 3 秒内按 2 次 */
+    /** 按 2 次，固定 */
     public static final int CLICKS = 2;
-    public static final long WINDOW_MS = 3000L;
+    /** 触发窗口默认 3 秒，可在 App 里改 1–10 秒 */
+    public static final int DEFAULT_WINDOW_SEC = 3;
+    public static final int MIN_WINDOW_SEC = 1;
+    public static final int MAX_WINDOW_SEC = 10;
     /** 触发后的冷却，避免同一次连按重复触发 */
     public static final long COOLDOWN_MS = 5000L;
 
@@ -43,8 +47,16 @@ public class Core {
         return CLICKS;
     }
 
+    /** 触发窗口秒数（1–10，默认 3） */
+    public static int windowSec(Context c) {
+        int v = prefs(c).getInt(K_WINDOW_SEC, DEFAULT_WINDOW_SEC);
+        if (v < MIN_WINDOW_SEC) v = MIN_WINDOW_SEC;
+        if (v > MAX_WINDOW_SEC) v = MAX_WINDOW_SEC;
+        return v;
+    }
+
     public static long windowMs(Context c) {
-        return WINDOW_MS;
+        return windowSec(c) * 1000L;
     }
 
     public static String cookie(Context c) {
